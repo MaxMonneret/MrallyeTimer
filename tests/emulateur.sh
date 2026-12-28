@@ -60,7 +60,7 @@ touche "Mettre à jour" || echec "proposition de mise à jour"
 sleep 30; photo 4-android
 if touche "Settings|Paramètres"; then
   sleep 4; touche "Allow from this source|Autoriser.*" || echec autorisation
-  sleep 3; photo 5-autorisation; adb shell input keyevent BACK; sleep 5
+  sleep 3; photo 5-autorisation
 fi
 touche "Update|Install|Mettre à jour|Installer" || echec "écran d'installation"
 sleep 25; photo 6-fini
