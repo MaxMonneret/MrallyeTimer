@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>MrallyeTimer</title>
+<meta name="claude:search" content="Application de chronométrage de rallye en français : choix de la spéciale, mode course plein écran en paysage avec chrono, écart en direct et vitesse, reconnaissance GPS avec prise de notes, historique des passages et gestion des rallyes. Une voiture virtuelle permet de tout essayer sans rouler. Interface noire et rouge.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="page"></main>
+<nav id="tabs">
+  <button data-tab="course">Course</button>
+  <button data-tab="temps">Temps</button>
+  <button data-tab="rallyes">Rallyes</button>
+  <button data-tab="reglages">Réglages</button>
+</nav>
+<section id="hud" hidden aria-label="Mode course">
+  <div id="hudbox">
+    <div id="hudbtns"><button id="hudclose">Quitter</button><button id="hudview">Notes</button></div>
+    <div id="hudstage"></div>
+    <div id="hudgps"></div>
+    <div id="hudtime"><span id="hmain">0:00</span><span id="hfrac">.0</span></div>
+    <div id="huddelta"></div>
+    <div id="hudspeed"><b id="hkmh">0</b><span>km/h</span><span id="hmax"></span></div>
+    <dl id="hudrefs"></dl>
+    <div id="hudnotes"></div>
+    <button id="hudgo">Départ</button>
+  </div>
+</section>
+<section id="reco" hidden aria-label="Reconnaissance">
+  <header><button id="rquit" class="ghost">Quitter</button><div id="rgps"></div></header>
+  <div id="rpos"><b id="rm">0</b><span>m</span><span id="rname"></span></div>
+  <ol id="rlist"></ol>
+  <div id="rpad">
+    <div id="rline"><input id="rtext" aria-label="Note en cours" placeholder="Note" autocomplete="off"><button id="rclear" class="ghost">Effacer</button></div>
+    <div id="rkeys"></div>
+    <button id="radd">Ajouter la note</button>
+  </div>
+  <button id="rgo" class="red"></button>
+</section>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script>
+  // Dans l'appli Android, charge le pont vers le téléphone. Absent dans un navigateur.
+  if (location.hostname === '0.0.0.1' || location.hostname === '0.0.0.0') document.write('<script src="_framework/hybridwebview.js"><\/script>');
+</script>
+<script src="engine.js"></script>
+<script src="host.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

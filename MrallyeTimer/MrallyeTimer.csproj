@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MrallyeTimer</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <ApplicationTitle>MrallyeTimer</ApplicationTitle>
+    <ApplicationId>com.monneret.mrallye</ApplicationId>
+    <ApplicationDisplayVersion>2.0</ApplicationDisplayVersion>
+    <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">2</ApplicationVersion>
+    <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+
+    <!-- Clé de test commune : l'APK de GitHub et celui de Visual Studio se remplacent sans perdre les données.
+         Pour publier sur Google Play, il faudra une clé personnelle, à ne jamais mettre dans le dépôt. -->
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(MSBuildProjectDirectory)/test.keystore</AndroidSigningKeyStore>
+    <AndroidSigningKeyAlias>test</AndroidSigningKeyAlias>
+    <AndroidSigningStorePass>mrallye-test</AndroidSigningStorePass>
+    <AndroidSigningKeyPass>mrallye-test</AndroidSigningKeyPass>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <MauiIcon Include="Resources/AppIcon/appicon.svg" ForegroundFile="Resources/AppIcon/appiconfg.svg" Color="#0D0D0E" />
+    <MauiSplashScreen Include="Resources/Splash/splash.svg" Color="#0D0D0E" BaseSize="128,128" />
+    <MauiAsset Include="Resources/Raw/**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,52 @@
+name: APK Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/engine.test.js
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet workload install maui-android
+      - run: dotnet publish MrallyeTimer/MrallyeTimer.csproj -c Release -p:ApplicationVersion=$((100 + ${{ github.run_number }})) -o out
+      - run: mkdir apk && cp out/*-Signed.apk apk/MrallyeTimer.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: MrallyeTimer-apk, path: apk/MrallyeTimer.apk }
+
+  # Installe l'APK sur un téléphone virtuel, l'ouvre et prend des captures d'écran.
+  essai:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: MrallyeTimer-apk }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: bash tests/emulateur.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures, path: captures }
+
+  # APK téléchargeable sans compte, et page d'installation (branche gh-pages).
+  publier:
+    needs: essai
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: MrallyeTimer-apk }
+      - run: gh release create "v2.${{ github.run_number }}" MrallyeTimer.apk --title "Version 2.${{ github.run_number }}" --notes "APK Android, essayé sur un téléphone virtuel."
