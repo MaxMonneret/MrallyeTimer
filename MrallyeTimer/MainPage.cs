@@ -20,7 +20,8 @@ public class MainPage : ContentPage
         BackgroundColor = Color.FromArgb("#0D0D0E");
         SafeAreaEdges = SafeAreaEdges.All;
         Content = _web;
-        _web.RawMessageReceived += async (_, e) => await OnMessage(e.Message);
+        // Les messages du WebView arrivent sur un fil secondaire. Autorisations, écran et installation exigent le fil principal.
+        _web.RawMessageReceived += (_, e) => MainThread.BeginInvokeOnMainThread(async () => await OnMessage(e.Message));
         Device.Current.Fix += (t, lat, lon, v, acc) =>
             Send(new JsonObject { ["ev"] = "fix", ["t"] = t, ["lat"] = lat, ["lon"] = lon, ["v"] = v, ["acc"] = acc });
         Device.Current.Button += () => Send(new JsonObject { ["ev"] = "button" });
@@ -70,8 +71,13 @@ public class MainPage : ContentPage
             case "gps":
                 if (!m.GetProperty("on").GetBoolean()) { Device.Current.StopGps(); return null; }
                 if (await Permissions.RequestAsync<Permissions.LocationWhenInUse>() != PermissionStatus.Granted)
-                    throw new InvalidOperationException("Position refusée : autorise-la dans les réglages du téléphone");
+                    throw new InvalidOperationException("gps-refuse");
+                if (!Device.Current.GpsEnabled) throw new InvalidOperationException("gps-eteint");
                 Device.Current.StartGps();
+                return null;
+            case "gpssettings":
+                if (Device.Current.GpsEnabled) AppInfo.ShowSettingsUI(); // le GPS est allumé : c'est l'autorisation qui manque
+                else Device.Current.OpenLocationSettings();
                 return null;
             case "race":
                 Device.Current.SetRaceMode(m.GetProperty("on").GetBoolean());

@@ -9,6 +9,9 @@ public interface IDevice
     event Action? Button;
     void StartGps();
     void StopGps();
+    bool GpsEnabled { get; }
+    /// <summary>Ouvre l'écran Android où l'on active la localisation.</summary>
+    void OpenLocationSettings();
     void SetRaceMode(bool on);
     /// <summary>Garde l'écran allumé (reconnaissance).</summary>
     void KeepAwake(bool on);

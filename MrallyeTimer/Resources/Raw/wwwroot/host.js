@@ -38,7 +38,7 @@ const Host = (() => {
   };
   const app = {
     get: k => call('get', { key: k }), set: (k, v) => call('set', { key: k, value: v }), del: k => call('del', { key: k }),
-    gps: start => call('gps', { on: start }), race: active => call('race', { on: active }), awake: active => call('awake', { on: active }), beep: ms => call('beep', { ms }),
+    gps: start => call('gps', { on: start }), gpsSettings: () => call('gpssettings'), race: active => call('race', { on: active }), awake: active => call('awake', { on: active }), beep: ms => call('beep', { ms }),
     version: () => call('version'), checkUpdate: () => call('checkupdate'), update: version => call('update', { version }),
     secret: (key, value) => call('secret', { key, value }),
     upload: (target, config, files) => call('upload', { target, config, files }),

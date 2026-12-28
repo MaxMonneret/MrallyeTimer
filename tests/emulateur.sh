@@ -30,6 +30,15 @@ echec() { photo echec; adb logcat -d > captures/journal.txt; echo "ECHEC : $1"; 
 
 adb install MrallyeTimer.apk || echec installation
 ouvre; photo 1-accueil
+
+# GPS : la demande d'autorisation apparaît-elle, et une position arrive-t-elle ?
+touche "GPS éteint.*" || echec "bouton GPS"
+sleep 3; photo gps-1-demande
+touche "While using the app|Lorsque vous utilisez.*" || echec "Android n'a pas demandé l'autorisation GPS"
+for n in $(seq 1 12); do adb emu geo fix 4.62 45.7$n >/dev/null; sleep 1; done
+adb emu geo fix 4.62 45.76; sleep 1; adb emu geo fix 4.62 45.7601; photo gps-2-actif
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -o 'GPS actif[^"]*' || echec "aucune position GPS reçue"
+
 adb shell input swipe 500 1700 500 500 300; sleep 2
 touche "Mode course" || echec "mode course"
 sleep 20; photo 2-course

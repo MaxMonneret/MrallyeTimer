@@ -20,11 +20,13 @@ public class AndroidDevice(Activity activity) : Java.Lang.Object, IDevice, ILoca
     public void StartGps()
     {
         StopGps();
-        if (!_location.IsProviderEnabled(LocationManager.GpsProvider))
-            throw new InvalidOperationException("La localisation du téléphone est désactivée");
         // Puce GPS directement, à la cadence maximale : plus précis pour un chrono que la position « fusionnée ».
         _location.RequestLocationUpdates(LocationManager.GpsProvider, 0L, 0f, this, Looper.MainLooper);
     }
+
+    public bool GpsEnabled => _location.IsProviderEnabled(LocationManager.GpsProvider);
+
+    public void OpenLocationSettings() => activity.StartActivity(new Intent(Android.Provider.Settings.ActionLocationSourceSettings));
 
     public void StopGps() => _location.RemoveUpdates(this);
 

@@ -32,6 +32,7 @@ label.sw input:checked{background:var(--red)}label.sw input:checked::after{left:
 .board{background:var(--red);color:#fff;margin:16px 0;border-radius:8px;padding:14px 18px 10px;display:grid;grid-template-columns:1fr auto;align-items:end}
 .board b{font-size:clamp(58px,19vw,92px);line-height:.95;font-variant-numeric:tabular-nums;grid-column:1/-1;letter-spacing:-.01em}
 .board span:last-child{text-align:right}
+#gpsbar{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;margin:0 0 12px;min-height:56px;font-size:20px;text-align:left}#gpsbar em{font-style:normal;color:var(--redhi)}#gpsbar.ok{background:#127a33;border-color:#127a33}#gpsbar.ok em{color:#fff;font-variant-numeric:tabular-nums}
 .list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 .list li{border-bottom:1px solid var(--line)}
 .list button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:11px 2px;align-items:center}

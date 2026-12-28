@@ -93,6 +93,7 @@ const pages = {
     }[mode];
     return `<h1>${esc(st.name)}</h1><p>${esc(rally().name)}${st.km ? `, ${String(st.km).replace('.', ',')} km` : ''}</p>
       <div class="board"><span>Temps à battre</span><span>${ref ? esc(ref.pilot) : ''}</span><b>${ref ? fmt(ref.ms) : '-:--.---'}</b><span>${refName[S().ref]}</span><span>${st.runs.length} passage${st.runs.length > 1 ? 's' : ''}</span></div>
+      <button id="gpsbar" data-act="gps"></button>
       ${pickers()}
       <h2>Déclenchement</h2>${seg('mode', [['bouton', 'Bouton'], ['gps', 'GPS'], ['timer', 'Timer']], mode)}<p>${hint}</p>
       ${mode === 'timer' ? seg('countdown', [['5', '5 s'], ['10', '10 s'], ['30', '30 s'], ['0', 'Minute pleine']], String(S().countdown)) : ''}
@@ -142,6 +143,7 @@ function show(t = tab) {
   $('page').scrollTop = keep;
   document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if ($('chart')) drawChart();
+  gpsBar();
 }
 
 function drawChart() {
@@ -212,14 +214,37 @@ function editRun(st, run) {
 }
 
 /* ───────── GPS ───────── */
-function startGps() { lastFix = null; gpsText = 'Recherche du GPS…'; Host.gps(true).catch(e => Host.on.gpsError({ message: e.message })); }
-function stopGps() { Host.gps(false).catch(() => {}); }
-Host.on.gpsError = m => { gpsText = m.message; if ($('capinfo')) $('capinfo').textContent = m.message; if (engine) $('hudgps').textContent = m.message; if (reco) $('rgps').textContent = m.message; };
+let gpsKeep = false;      // GPS laissé allumé par le bouton de l'écran Course
+const GPS_ERR = { 'gps-refuse': ['Position non autorisée', 'Android bloque la position pour MrallyeTimer. Ouvre les réglages, puis Autorisations > Position > Autoriser si l\'appli est active, avec la position exacte.'],
+  'gps-eteint': ['Localisation désactivée', 'La localisation du téléphone est éteinte. Active-la, puis reviens dans l\'appli.'] };
+function startGps() {
+  lastFix = null; gpsText = 'Recherche du GPS…'; gpsBar();
+  Host.gps(true).catch(e => {
+    const [title, help] = GPS_ERR[e.message] ?? [e.message];
+    Host.on.gpsError({ message: title });
+    if (help) dialog(`<h1>${title}</h1><p>${help}</p>`, [{ t: 'Fermer' }, { t: 'Ouvrir les réglages', cls: 'red', f: () => { Host.gpsSettings(); } }]);
+  });
+}
+function stopGps() { if (gpsKeep && !engine && !reco) return; Host.gps(false).catch(() => {}); if (!gpsKeep) gpsBar(); }
+/** Bandeau d'état du GPS sur l'écran Course. */
+function gpsBar() {
+  const b = $('gpsbar'); if (!b) return;
+  const live = gpsKeep && lastFix && Date.now() - lastFix.seen < 4000;
+  b.className = live ? 'ok' : '';
+  b.innerHTML = !gpsKeep ? '<strong>GPS éteint</strong><em>Activer</em>'
+    : live ? `<strong>GPS actif, ±${Math.round(lastFix.acc)} m</strong><em>${Math.round(lastFix.v * 3.6)} km/h</em>`
+    : `<strong>${lastFix ? 'Signal GPS perdu' : esc(gpsText)}</strong><em>Éteindre</em>`;
+}
+setInterval(gpsBar, 1000);
+// Au retour des réglages Android, on réessaie tout seul.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (gpsKeep || reco && !reco.car) && !(lastFix && Date.now() - lastFix.seen < 5000)) { if ($('dlg').open && /éteinte|bloque/.test($('dlg').textContent)) $('dlg').close(); startGps(); } });
+Host.on.gpsError = m => { gpsText = m.message; gpsBar(); if ($('capinfo')) $('capinfo').textContent = m.message; if (engine) $('hudgps').textContent = m.message; if (reco) $('rgps').textContent = m.message; };
 Host.on.fix = m => {
   const f = { t: m.t, lat: m.lat, lon: m.lon, v: m.v, acc: m.acc ?? 10 };
   if (f.v == null || f.v < 0) f.v = lastFix && f.t > lastFix.t ? dist(lastFix, f) / (f.t - lastFix.t) * 1000 : 0;
   lastFix = { ...f, seen: Date.now() };
   gpsText = `Position reçue, précise à ±${Math.round(f.acc)} m`;
+  gpsBar();
   if ($('capinfo')) $('capinfo').textContent = gpsText;
   if (engine && !stage().demo) engine.fix(f);
   if (reco && !reco.car) recoFix(f);
@@ -478,6 +503,7 @@ const actions = {
   rally: v => { editRally(db.rallies.find(r => r.id === v)); return false; }, newrally: () => { editRally(); return false; },
   stage: v => { editStage(...findStage(v)); return false; }, newstage: v => { editStage(db.rallies.find(r => r.id === v)); return false; },
   checkupdate: () => { checkUpdate(true); return false; },
+  gps: () => { gpsKeep = !gpsKeep; if (gpsKeep) startGps(); else { lastFix = null; stopGps(); } gpsBar(); return false; },
   recostart: () => { recoStart(); return false; },
   reco: v => { startReco(db.rallies.find(r => r.id === v)); return false; },
   run: v => { editRun(stage(), stage().runs.find(r => r.id === v)); return false; },
@@ -516,7 +542,7 @@ $('page').addEventListener('change', e => {
 });
 $('tabs').addEventListener('click', e => { const t = e.target.dataset.tab; if (t) show(t); });
 $('hudgo').onclick = press; $('hudclose').onclick = askLeave;
-$('dlg').addEventListener('close', () => { if (!engine && !reco) stopGps(); });
+$('dlg').addEventListener('close', () => { if (!engine && !reco && !gpsKeep) stopGps(); });
 document.addEventListener('keydown', e => {   // bouton Bluetooth vu comme un clavier
   if (engine && !$('dlg').open && !e.repeat && ['Enter', ' ', 'AudioVolumeUp', 'AudioVolumeDown'].includes(e.key)) { e.preventDefault(); press(); }
 });
