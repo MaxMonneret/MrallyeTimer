@@ -22,6 +22,12 @@ public class MainActivity : MauiAppCompatActivity
     public override bool DispatchKeyEvent(KeyEvent? e) =>
         e is not null && _device.OnKey(e) || base.DispatchKeyEvent(e);
 
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus) _device.ApplyBars();
+    }
+
     protected override void OnDestroy()
     {
         _device.StopGps();

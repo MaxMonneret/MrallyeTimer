@@ -47,6 +47,16 @@ public class AndroidDevice(Activity activity) : Java.Lang.Object, IDevice, ILoca
         _race = on;
         activity.RequestedOrientation = on ? ScreenOrientation.SensorLandscape : ScreenOrientation.Unspecified;
         KeepAwake(on);
+        ApplyBars();
+        // La rotation peut faire réapparaître les barres : on les masque de nouveau une fois l'écran tourné.
+        activity.Window?.DecorView.PostDelayed(ApplyBars, 700);
+    }
+
+    public void ApplyBars()
+    {
+        bool on = _race;
+        if (on) activity.Window?.AddFlags(WindowManagerFlags.Fullscreen);
+        else activity.Window?.ClearFlags(WindowManagerFlags.Fullscreen);
         if (OperatingSystem.IsAndroidVersionAtLeast(30) && activity.Window?.InsetsController is { } bars)
         {
             bars.SystemBarsBehavior = (int)WindowInsetsControllerBehavior.ShowTransientBarsBySwipe;

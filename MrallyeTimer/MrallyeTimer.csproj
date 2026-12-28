@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
 
     <ApplicationTitle>MrallyeTimer</ApplicationTitle>
-    <ApplicationId>com.monneret.mrallye</ApplicationId>
+    <ApplicationId>com.monneret.mrallyetimer</ApplicationId>
     <ApplicationDisplayVersion>2.0</ApplicationDisplayVersion>
     <ApplicationVersion Condition="'$(ApplicationVersion)' == ''">2</ApplicationVersion>
     <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>

@@ -2,7 +2,7 @@
 # Lancé par GitHub sur un téléphone virtuel : l'appli s'ouvre-t-elle, et le mode course tourne-t-il ?
 set -e
 mkdir -p captures
-P=com.monneret.mrallye
+P=com.monneret.mrallyetimer
 adb install MrallyeTimer.apk
 adb logcat -c
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1
