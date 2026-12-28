@@ -21,6 +21,7 @@ jobs:
   essai:
     needs: apk
     runs-on: ubuntu-latest
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -38,6 +39,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: captures, path: captures }
+      - name: Range les captures dans la branche « captures »
+        if: always()
+        run: |
+          cd captures && git init -q -b captures && git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Captures ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" captures
 
   # APK téléchargeable sans compte, et page d'installation (branche gh-pages).
   publier:
