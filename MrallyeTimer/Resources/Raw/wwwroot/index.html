@@ -12,13 +12,14 @@
 <main id="page"></main>
 <nav id="tabs">
   <button data-tab="course">Course</button>
+  <button data-tab="notes">Notes</button>
   <button data-tab="temps">Temps</button>
   <button data-tab="rallyes">Rallyes</button>
   <button data-tab="reglages">Réglages</button>
 </nav>
 <section id="hud" hidden aria-label="Mode course">
   <div id="hudbox">
-    <div id="hudbtns"><button id="hudclose">Quitter</button><button id="hudview">Notes</button></div>
+    <div id="hudbtns"><button id="hudclose">Quitter</button><button id="hudview">Notes</button><button id="hudvoice">Voix</button></div>
     <div id="hudstage"></div>
     <div id="hudgps"></div>
     <div id="hudtime"><span id="hmain">0:00</span><span id="hfrac">.0</span></div>
@@ -36,7 +37,7 @@
   <div id="rpad">
     <div id="rline"><input id="rtext" aria-label="Note en cours" placeholder="Note" autocomplete="off"><button id="rclear" class="ghost">Effacer</button></div>
     <div id="rkeys"></div>
-    <button id="radd">Ajouter la note</button>
+    <div class="row"><button id="rmic">Dicter</button><button id="rcp">Checkpoint</button><button id="radd">Ajouter</button></div>
   </div>
   <button id="rgo" class="red"></button>
 </section>

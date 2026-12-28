@@ -13,6 +13,10 @@ public interface IDevice
     /// <summary>Ouvre l'écran Android où l'on active la localisation.</summary>
     void OpenLocationSettings();
     void SetRaceMode(bool on);
+    /// <summary>Dictée : « start » quand on commence à parler, « text » pour le résultat, « error » sinon.</summary>
+    event Action<string, string>? Speech;
+    void Listen();
+    void StopListening();
     /// <summary>Garde l'écran allumé (reconnaissance).</summary>
     void KeepAwake(bool on);
     void Beep(int ms);

@@ -4,8 +4,8 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 18px/1.4 'Barlow Condensed','sans-serif-condensed','Arial Narrow',sans-serif;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 main{flex:1;overflow-y:auto;padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 28px max(16px,env(safe-area-inset-left));width:100%;max-width:680px;margin:0 auto}
-nav{display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{background:none;color:var(--soft);border:0;border-top:3px solid transparent;border-radius:0;height:56px;font-size:18px}
+nav{display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{padding:0;background:none;color:var(--soft);border:0;border-top:3px solid transparent;border-radius:0;height:56px;font-size:18px}
 nav button[aria-current]{color:var(--ink);border-top-color:var(--red)}
 h1{font-size:34px;line-height:1.05;margin:0 0 2px;font-weight:700;overflow-wrap:anywhere}
 h2{font-size:21px;margin:28px 0 8px;font-weight:700}
@@ -50,11 +50,18 @@ dialog h1{font-size:27px;margin-bottom:8px}
 .acts{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}.acts button{flex:1 1 120px}
 #toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#111;padding:10px 18px;border-radius:6px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:9}
 #toast.on{opacity:1}
+#hud:not([hidden])~#toast{bottom:auto;top:8px}#reco:not([hidden])~#toast{bottom:auto;top:64px}
+#rmic{background:#127a33;border-color:#127a33}#rmic.on{background:var(--red);border-color:var(--red)}
+#rlist .cp,.list .cp{color:var(--up)}#rlist .next{background:#26262a}
+.plot{width:100%;height:170px;display:block}.plot text{fill:var(--soft);font-size:14px}
+textarea{font:inherit;color:inherit;width:100%;min-height:76px;margin-top:4px;border-radius:6px;border:1px solid var(--line);background:var(--panel);padding:10px 14px;user-select:text;-webkit-user-select:text}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th{color:var(--soft);font-weight:500;text-align:right;font-size:16px}td{text-align:right;padding:9px 0;border-top:1px solid var(--line);font-weight:700}th:first-child,td:first-child{text-align:left}
+#hudvoice.on{color:#fff;border-color:var(--up)}
 /* ── Mode course : toujours en paysage, même si le téléphone est tenu droit ── */
 #hud{position:fixed;inset:0;background:#000;z-index:5;overflow:hidden}
 #hudbox{--w:100vw;--h:100vh;--h:100dvh;position:absolute;width:var(--w);height:var(--h);display:grid;padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
   grid:"close stage gps" 44px "time time refs" 1.25fr "delta speed refs" 1fr "delta speed go" minmax(64px,.62fr)/1.7fr 1fr minmax(130px,.85fr);gap:6px 14px}
-@media(orientation:portrait){#hudbox{--w:100vh;--w:100dvh;--h:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg);padding:10px 26px 10px 14px}}
+@media(orientation:portrait){#hud:not([hidden])~#toast{top:50%;left:auto;right:-60px;transform:rotate(90deg)}#hudbox{--w:100vh;--w:100dvh;--h:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg);padding:10px 26px 10px 14px}}
 #hudbox{--u:min(var(--w)/100,var(--h)/46)}
 #hudbtns{grid-area:close;position:relative;z-index:1;display:flex;gap:8px}#hudbtns button{background:none;color:var(--soft);min-height:44px}
 #hudstage{grid-area:stage;align-self:center;text-align:center;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -91,6 +98,6 @@ dialog h1{font-size:27px;margin-bottom:8px}
 #rline{display:grid;grid-template-columns:1fr auto;gap:6px}#rtext{font-size:26px;font-weight:700;height:54px}
 #rkeys{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:6px 0}#rkeys button{padding:0 2px;min-height:46px;font-size:18px}
 #rkeys .g{background:#2c4a7c;border-color:#2c4a7c;font-size:24px}#rkeys .d{background:#7c2c2c;border-color:#7c2c2c;font-size:24px}#rkeys .w{grid-column:span 2}#rkeys .h{grid-column:span 3}
-#radd{width:100%;background:var(--ink);color:#111}#rgo{height:64px;font-size:24px}
+#radd{background:var(--ink);color:#111}#rgo{height:64px;font-size:24px}
 @media(max-height:720px){#rkeys button{min-height:40px}#rpos b{font-size:42px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

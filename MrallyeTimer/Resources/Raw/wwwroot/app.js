@@ -1,5 +1,5 @@
 {
-const { Engine, Reco, Sim, dist, fmt, fmtDelta } = MRT;
+const { Engine, Reco, Sim, analyse, roadFrom, fromSpeech, isCheckpoint, toSpeech, dist, fmt, fmtDelta } = MRT;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -20,7 +20,7 @@ const reference = st => ({ moi: () => best(st.runs, S().pilot), equipage: () => 
 const refName = { moi: 'mon meilleur', equipage: 'le meilleur de l\'équipage', dernier: 'le dernier passage' };
 const trace = async run => run ? JSON.parse(await Host.get('trace-' + run.id) ?? '[]') : [];
 
-const DEFAULTS = { pilots: ['Pilote', 'Copilote'], pilot: 'Pilote', mode: 'gps', ref: 'moi', countdown: 10,
+const DEFAULTS = { pilots: ['Pilote', 'Copilote'], pilot: 'Pilote', mode: 'gps', ref: 'moi', countdown: 10, voice: false, lead: 4,
   ftp: { on: false, host: '', port: 21, user: '', folder: 'rallye', tls: true },
   sp: { on: false, tenant: '', client: '', site: '', folder: 'MrallyeTimer' } };
 
@@ -31,7 +31,7 @@ async function load() {
   db.settings = { ...structuredClone(DEFAULTS), ...db.settings };
   for (const r of db.rallies) for (const st of r.stages) if (st.demo) {      // démo créée par une version précédente
     r.demo = true;
-    if (!st.route) { const b = Sim.book(); st.route = true; st.notes = b.notes; await Host.set('route-' + st.id, JSON.stringify(b.route)); }
+    if (!st.route || !st.notes?.some(n => n.cp) && st.name === 'ES démo') { const b = Sim.book(); st.route = true; st.notes = b.notes; await Host.set('route-' + st.id, JSON.stringify(b.route)); }
   }
   await Host.set('data-bak', JSON.stringify(db));
 }
@@ -103,13 +103,24 @@ const pages = {
       <button style="width:100%;margin-top:10px;height:60px;font-size:22px" data-act="recostart">Reco et prise de notes</button>
       ${st.demo ? '<p>Ceci est une démo avec une voiture virtuelle : ton GPS n\'est pas utilisé. Pour rouler en vrai, fais une reco.</p>' : ''}`;
   },
+  notes() {
+    const st = stage(), n = st?.notes ?? [];
+    if (!st) return '<h1>Notes</h1><p>Fais une reco pour créer ta première spéciale.</p><button class="red big" data-act="recostart">Reco et prise de notes</button>';
+    return `<h1>Notes</h1><p>${n.filter(x => !x.cp).length} notes, ${n.filter(x => x.cp).length} checkpoints</p>${pickers()}
+      <button class="red big" data-act="recostart">Nouvelle reco</button>
+      <div class="acts" style="margin-top:8px"><button data-act="follow">Suivre et compléter en roulant</button></div>
+      <ul class="list" style="margin-top:20px">${n.map((x, i) => `<li><button data-act="note" data-v="${i}"><strong class="${x.cp ? 'cp' : ''}">${esc(x.text)}</strong><em>${x.m} m</em></button></li>`).join('') || '<li><p>Aucune note sur cette spéciale.</p></li>'}</ul>
+      <div class="acts"><button data-act="addnote">Ajouter à la main</button><button data-act="readall" ${n.length ? '' : 'disabled'}>Écouter</button></div>
+      <h2>Lecture à voix haute</h2>${toggle('voice', 'Lire les notes en mode course', S().voice)}
+      <p>Annoncer la note en avance de</p>${seg('lead', [['3', '3 s'], ['4', '4 s'], ['6', '6 s'], ['8', '8 s']], String(S().lead))}`;
+  },
   temps() {
     const st = stage();
     if (!st) return '<h1>Temps</h1><p>Aucune spéciale pour l\'instant.</p>';
     const b = best(st.runs), chrono = [...st.runs].sort((x, y) => x.at < y.at ? -1 : 1);
     return `<h1>Temps</h1>${pickers()}${b ? `<svg id="chart" role="img" aria-label="Évolution des temps passage après passage"></svg>
       <ul class="list">${runItems([...chrono].reverse(), b)}</ul>
-      <div class="acts"><button data-act="export">Exporter le rallye (CSV)</button></div>` : '<p>Pas encore de passage sur cette spéciale.</p>'}`;
+      <div class="acts"><button class="red" data-act="analyse">Analyser et progresser</button><button data-act="export">Exporter le rallye (CSV)</button></div>` : '<p>Pas encore de passage sur cette spéciale.</p>'}`;
   },
   rallyes() {
     const years = [...new Set(db.rallies.map(r => r.date.slice(0, 4)))].sort().reverse();
@@ -208,9 +219,63 @@ function editStage(r, st) {
 function editRun(st, run) {
   dialog(`<h1>${fmt(run.ms)}</h1><p>${when(run.at)}. Départ ${esc(run.startBy)}, arrivée ${esc(run.stopBy)}.</p>
     <p>${run.max} km/h max${run.metres ? `, ${Math.round(run.metres / run.ms * 3600)} km/h de moyenne sur ${(run.metres / 1000).toFixed(2).replace('.', ',')} km` : ''}</p>
-    <label>Au volant<select id="rpilot">${[...new Set([...S().pilots, run.pilot])].map(p => `<option ${p === run.pilot ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>`, [
+    <label>Au volant<select id="rpilot">${[...new Set([...S().pilots, run.pilot])].map(p => `<option ${p === run.pilot ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+    <label>Route<select id="rcond">${['', 'Sec', 'Humide', 'Mouillé', 'Gras', 'Neige ou verglas'].map(c => `<option ${c === (run.cond ?? '') ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    ${field('rtyres', 'Pneus et pressions', run.tyres, 'placeholder="Tendre, 1,9 / 1,8"')}
+    <label>Ressenti, réglages à essayer<textarea id="rmemo">${esc(run.memo ?? '')}</textarea></label>`, [
     { t: 'Supprimer', cls: 'danger', f: () => { ask('Supprimer ce temps ?', `${fmt(run.ms)}, ${run.pilot}`, 'Supprimer', () => { dropRuns([run]); st.runs = st.runs.filter(x => x !== run); save(); show(); }); return false; } },
-    { t: 'Fermer', f: () => { if (run.pilot !== $('rpilot').value) { run.pilot = $('rpilot').value; run.ftp = run.sp = false; save(); show(); } } }]);
+    { t: 'Analyser', f: () => { keepRun(); openAnalysis(run); } }, { t: 'Enregistrer', cls: 'red', f: () => { keepRun(); show(); } }]);
+  function keepRun() { Object.assign(run, { pilot: $('rpilot').value, cond: $('rcond').value, tyres: $('rtyres').value.trim(), memo: $('rmemo').value.trim() }); run.ftp = run.sp = false; save(); }
+}
+
+/* ───────── Analyse : où gagner du temps ───────── */
+const roadOf = async (st, tr) => { const r = await route(st); return r?.length > 5 ? r : roadFrom(tr); };
+/** Temps de la référence à chaque checkpoint, pour l'annoncer en course. */
+async function splitTimes(ref, tr, st, road) {
+  const cps = (st.notes ?? []).filter(n => n.cp); if (!ref || !cps.length || tr.length < 5 || !road) return {};
+  const e = new Engine(() => 0); e.on = {}; Object.assign(e, { stage: st, route: road, mode: 'bouton', last: null });
+  e.offset = 0; e.begin(0, 0, ''); let p = null;
+  for (const [t, lat, lon, v] of tr) { const f = { t, lat, lon, v: v / 3.6 }; e.point(f, p); p = f; }
+  return Object.fromEntries(e.splits.map(s => [s.m, s.ms]));
+}
+async function openAnalysis(run, other) {
+  const st = stage(), b = best(st.runs); run ??= latest(st.runs);
+  other ??= run === b ? st.runs.filter(r => r !== run).reduce((x, y) => !x || y.ms < x.ms ? y : x, null) : b;
+  if (!other) return toast('Il faut au moins deux passages');
+  const load = async r => ({ ms: r.ms, trace: await trace(r) }), all = await Promise.all([...st.runs].sort((x, y) => x.ms - y.ms).slice(0, 15).map(load));
+  const A = await load(run), B = await load(other), road = await roadOf(st, B.trace), usable = r => r.trace.length > 5;
+  const a = usable(A) && usable(B) ? analyse(A, B, all.filter(usable), road, st.notes ?? []) : null;
+  tab = 'temps'; show();
+  const opts = sel => [...st.runs].sort((x, y) => x.at < y.at ? 1 : -1).map(r => `<option value="${r.id}" ${r === sel ? 'selected' : ''}>${fmt(r.ms, 2)} ${esc(r.pilot)}, ${when(r.at)}</option>`).join('');
+  const place = z => z.text ? `${esc(z.text)}, à ${z.m} m` : `De ${z.m} à ${Math.round(z.end)} m`;
+  const zone = z => `<li><button><strong>${place(z)}</strong><small>${z.slow} km/h au plus lent, contre ${z.refSlow}</small><em class="${z.loss > 0 ? 'down' : 'up'}">${fmtDelta(z.loss)}</em></button></li>`;
+  const lost = a?.zones.filter(z => z.loss >= 200).sort((x, y) => y.loss - x.loss).slice(0, 4) ?? [], won = a?.zones.filter(z => z.loss <= -200).sort((x, y) => x.loss - y.loss).slice(0, 3) ?? [];
+  $('page').innerHTML = `<button data-act="goto" data-v="temps" class="ghost">Retour</button><h1 style="margin-top:14px">Analyse</h1>
+    <label>Passage<select id="an1">${opts(run)}</select></label><label>Comparé à<select id="an2">${opts(other)}</select></label>
+    ${!a ? '<p class="note">Pas de trace GPS sur l\'un des deux passages : seul le temps total est comparable.</p>' : `
+    <div class="board"><span>Temps idéal</span><span></span><b>${fmt(a.ideal)}</b><span>meilleurs secteurs réunis</span><span>${fmtDelta(a.ideal - b.ms, 2)} sur ton record</span></div>
+    <h2>Où tu perds du temps</h2><ul class="list">${lost.map(zone).join('') || '<li><p>Aucune perte de plus de 0,2 s.</p></li>'}</ul>
+    ${won.length ? `<h2>Où tu en gagnes</h2><ul class="list">${won.map(zone).join('')}</ul>` : ''}
+    <h2>Écart le long de la spéciale</h2><svg class="plot" id="pdelta" role="img" aria-label="Écart en secondes selon la distance"></svg>
+    <h2>Vitesse</h2><p><span style="color:var(--ink)">Ce passage</span>, <span style="color:var(--amber)">référence</span></p><svg class="plot" id="pspeed" role="img" aria-label="Vitesse des deux passages selon la distance"></svg>
+    <h2>Secteurs</h2><table><tr><th>Jusqu'à</th><th>Passage</th><th>Écart</th><th>Meilleur</th></tr>${a.a.map((t, i) => `<tr><td>${i < a.cuts.length ? Math.round(a.cuts[i]) + ' m' : 'arrivée'}</td><td>${fmt(t, 1)}</td><td class="${t > a.b[i] ? 'down' : 'up'}">${fmtDelta(t - a.b[i])}</td><td>${fmt(a.bestOf[i], 1)}</td></tr>`).join('')}</table>
+    <p>${a.auto ? 'Secteurs découpés en quatre. Pose des checkpoints pour choisir les tiens.' : 'Secteurs découpés à tes checkpoints.'} Avec le GPS d'un téléphone, un écart de moins de 0,2 s n'est pas significatif.</p>`}`;
+  $('page').scrollTop = 0;
+  $('an1').onchange = $('an2').onchange = () => { const f = id => st.runs.find(r => r.id === $(id).value); openAnalysis(f('an1'), f('an2')); };
+  if (a) plots(a, (st.notes ?? []).filter(n => n.cp));
+}
+function plots(a, cps) {
+  const draw = (id, lines, fmtY) => {
+    const svg = $(id), w = svg.clientWidth, h = 170, all = lines.flatMap(l => l.y), lo = Math.min(...all), hi = Math.max(...all), k = hi - lo || 1;
+    const X = m => 44 + m / a.len * (w - 52), Y = v => 12 + (hi - v) / k * (h - 40);
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.innerHTML = cps.map(c => `<line x1="${X(c.m)}" x2="${X(c.m)}" y1="12" y2="${h - 28}" stroke="#4ccb6b" stroke-dasharray="3 4"/><text x="${X(c.m)}" y="${h - 4}" text-anchor="middle">${esc(c.text)}</text>`).join('')
+      + (lo <= 0 && hi >= 0 ? `<line x1="44" x2="${w - 8}" y1="${Y(0)}" y2="${Y(0)}" stroke="#48484d"/>` : '')
+      + lines.map(l => `<polyline fill="none" stroke="${l.c}" stroke-width="2.5" points="${l.y.map((v, i) => `${X(a.A[i].m).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/>`).join('')
+      + `<text x="0" y="18">${fmtY(hi)}</text><text x="0" y="${h - 28}">${fmtY(lo)}</text>`;
+  };
+  draw('pdelta', [{ c: '#ff5a4d', y: a.A.map((p, i) => p.t - a.B[i].t) }], v => fmtDelta(v));
+  draw('pspeed', [{ c: '#ffb547', y: a.B.map(p => p.v) }, { c: '#f4f2ef', y: a.A.map(p => p.v) }], v => Math.round(v));
 }
 
 /* ───────── GPS ───────── */
@@ -255,12 +320,14 @@ let engine = null, car = null, carTimer = null, frame = 0, beeped = null, wake =
 
 async function race() {
   const st = stage(), ref = reference(st), refTrace = await trace(ref), road = await route(st);
-  noteAt = 0; $('hudview').hidden = !st.notes?.length; setView(S().view);
+  noteAt = 0; $('hudview').hidden = $('hudvoice').hidden = !st.notes?.length; setView(S().view); setVoice(S().voice); said = new Set();
+  const refAt = await splitTimes(ref, refTrace, st, road);
   const e = engine = new Engine(() => performance.now(), {
     start: () => Host.beep(500).catch(() => {}),
-    falseStart: () => toast('Faux départ annulé, prêt'),
+    falseStart: () => { said = new Set(); toast('Faux départ annulé, prêt'); },
+    split: (c, ms) => { const r = refAt[c.m]; toast(`${c.text} : ${fmt(ms, 1)}${r ? `, ${fmtDelta(ms - r)}` : ''}`); if (S().voice && r) Host.say(`${c.text}, ${(Math.abs(ms - r) / 1000).toFixed(1).replace('.', ',')} ${ms < r ? 'd\'avance' : 'de retard'}`).catch(() => {}); },
     finish: async (run, tr) => {
-      run.pilot = S().pilot; st.runs.push(run);
+      run.pilot = S().pilot; if (e.splits.length) run.splits = e.splits; st.runs.push(run);
       await Host.set('trace-' + run.id, JSON.stringify(tr)); await save();
       if (!st.demo) sync();
     }
@@ -310,6 +377,7 @@ function draw() {
   }
   if ($('huddelta').className !== cls) $('huddelta').className = cls;
   if ($('huddelta').dataset.h !== html) { $('huddelta').innerHTML = html; $('huddelta').dataset.h = html; }
+  if (S().voice && s === 'course' && e.here !== null) speakNotes(stage().notes, e.here, e.kmh / 3.6);
   if ($('hud').className === 'notes') drawNotes(e);
   text('hkmh', String(Math.round(e.kmh))); text('hmax', e.max ? `max ${Math.round(e.max)}` : '');
   const live = car || (lastFix && Date.now() - lastFix.seen < 3500);
@@ -322,14 +390,24 @@ function draw() {
 let noteAt = 0;
 function setView(v) { S().view = v; const n = v === 'notes' && !!stage().notes?.length; $('hud').className = n ? 'notes' : ''; $('hudview').textContent = n ? 'Chrono' : 'Notes'; }
 function drawNotes(e) {
-  const notes = stage().notes, m = e.state === 'course' ? e.here : null;
+  const notes = stage().notes.filter(n => !n.cp), m = e.state === 'course' ? e.here : null;
   if (m !== null) { const i = notes.findIndex(n => n.m > m - 5); noteAt = i < 0 ? notes.length : i; } else if (e.state !== 'course') noteAt = 0;
   const next = notes.slice(noteAt, noteAt + 4), d = m !== null && next[0] ? Math.max(0, Math.round((next[0].m - m) / 10) * 10) : null;
   const html = (d !== null ? `<small>${d} m</small>` : '<small>&nbsp;</small>') + (next.map(n => `<p>${esc(n.text)}</p>`).join('') || '<p>Fin des notes</p>');
   if ($('hudnotes').dataset.h !== html) { $('hudnotes').innerHTML = html; $('hudnotes').dataset.h = html; }
 }
+/* Lecture à voix haute : chaque note est dite « lead » secondes avant d'y arriver, une seule fois. */
+let said = new Set();
+function setVoice(v) { S().voice = v; $('hudvoice').className = v ? 'on' : ''; }
+function speakNotes(notes, m, v) {
+  const ahead = m + Math.max(25, v * S().lead), due = (notes ?? []).filter(n => !n.cp && !said.has(n) && n.m <= ahead);
+  if (!due.length) return;
+  due.forEach(n => said.add(n));
+  const fresh = due.filter(n => n.m > m - 10); if (fresh.length) Host.say(fresh.map(n => toSpeech(n.text)).join(', ')).catch(() => {});
+}
+$('hudvoice').onclick = () => { setVoice(!S().voice); save(); if (S().voice) Host.say('Lecture activée').catch(() => {}); };
 $('hudview').onclick = () => { setView($('hud').className ? 'chrono' : 'notes'); save(); };
-$('hudnotes').onclick = () => { if (engine?.state === 'course' && engine.here === null) noteAt = Math.min(noteAt + 1, stage().notes.length); };
+$('hudnotes').onclick = () => { if (engine?.state === 'course' && engine.here === null) noteAt = Math.min(noteAt + 1, stage().notes.filter(n => !n.cp).length); };
 
 /* ───────── Reconnaissance et carnet de notes ───────── */
 let reco = null;
@@ -367,6 +445,7 @@ function recoFix(f) {
   reco.fix(f);
   $('rgps').className = 'ok'; $('rgps').textContent = reco.car ? 'Voiture virtuelle' : `GPS ±${Math.round(f.acc)} m`;
   $('rm').textContent = Math.round(reco.m);
+  if (reco.known) { followList(); if (S().voice) speakNotes(reco.notes, reco.m, f.v); }
   if (!reco.known && reco.on && Date.now() - reco.saved > 10000) saveDraft();
 }
 /** Copie de secours : si l'appli se ferme en pleine reco, on peut reprendre. */
@@ -375,9 +454,13 @@ function drawReco() {
   $('rm').textContent = Math.round(reco.m);
   $('rgo').textContent = reco.known ? 'Terminer' : reco.on ? 'L\'arrivée est ici' : 'Le départ est ici';
   $('rpad').hidden = !reco.on;
-  $('rlist').innerHTML = reco.notes.length ? reco.notes.map((n, i) => `<li><button data-i="${i}"><span>${n.m} m</span>${esc(n.text)}</button></li>`).join('')
+  $('rlist').innerHTML = reco.notes.length ? reco.notes.map((n, i) => `<li><button data-i="${i}" class="${n.cp ? 'cp' : ''}"><span>${n.m} m</span>${esc(n.text)}</button></li>`).join('')
     : `<li><p>${reco.on ? 'Compose la note avec les touches. Sa position est prise à la première touche.' : 'Arrête-toi sur la ligne de départ, puis touche le bouton rouge.'}</p></li>`;
   const at = reco.notes.findIndex(n => n.m > reco.m); $('rlist').children[Math.max(0, (at < 0 ? reco.notes.length : at) - 1)]?.scrollIntoView({ block: 'nearest' });
+}
+function followList() {
+  const i = reco.notes.findIndex(n => n.m > reco.m), b = [...$('rlist').querySelectorAll('button')];
+  b.forEach((x, k) => x.classList.toggle('next', k === i)); b[i]?.scrollIntoView({ block: 'nearest' });
 }
 function quitReco() { clearInterval(reco.timer); if (!reco.car) stopGps(); reco = null; $('reco').hidden = true; Host.awake(false)?.catch?.(() => {}); show(); }
 $('rkeys').onclick = e => {
@@ -390,6 +473,28 @@ $('rclear').onclick = () => { $('rtext').value = ''; reco.mark = null; };
 $('radd').onclick = () => {
   const t = $('rtext').value.trim(); if (!t) return toast('La note est vide');
   reco.add(t, reco.mark ?? reco.m); reco.mark = null; $('rtext').value = ''; saveDraft(); drawReco();
+};
+$('rcp').onclick = () => { reco.add('CP', reco.m, true); saveDraft(); drawReco(); toast('Checkpoint posé'); };
+/* Dictée : la note se cale à l'endroit où tu commences à parler, puis s'ajoute toute seule. */
+let listening = false;
+const mic = (on, t) => { listening = on; $('rmic').className = on ? 'on' : ''; $('rmic').textContent = t ?? (on ? 'Parle…' : 'Dicter'); };
+$('rmic').onclick = () => {
+  if (listening) { Host.listen(false).catch(() => {}); return mic(false); }
+  mic(true, 'Attends…'); reco.mark = reco.m;
+  Host.listen(true).catch(e => { mic(false); toast(e.message); });
+};
+Host.on.speech = m => {
+  if (!reco) return;
+  if (m.kind === 'ready') mic(true);
+  else if (m.kind === 'start') reco.mark = reco.m;
+  else if (m.kind === 'partial') $('rtext').value = fromSpeech(m.text);
+  else if (m.kind === 'error') { mic(false); reco.mark = null; toast(m.text); }
+  else if (m.kind === 'text') {
+    mic(false); const t = fromSpeech(m.text); $('rtext').value = '';
+    if (!t) { reco.mark = null; return toast('Rien entendu, recommence'); }
+    if (isCheckpoint(m.text)) reco.add('CP', reco.mark ?? reco.m, true); else reco.add(t, reco.mark ?? reco.m);
+    reco.mark = null; saveDraft(); drawReco(); toast(`Noté : ${t}`);
+  }
 };
 $('rlist').onclick = e => { const b = e.target.closest('button'); if (b) editNote(reco.notes, reco.notes[b.dataset.i], () => { saveDraft(); drawReco(); }); };
 $('rquit').onclick = () => {
@@ -506,6 +611,11 @@ const actions = {
   gps: () => { gpsKeep = !gpsKeep; if (gpsKeep) startGps(); else { lastFix = null; stopGps(); } gpsBar(); return false; },
   recostart: () => { recoStart(); return false; },
   reco: v => { startReco(db.rallies.find(r => r.id === v)); return false; },
+  analyse: () => { openAnalysis(); return false; }, lead: v => { S().lead = +v; },
+  follow: () => { startReco(rally(), stage()); return false; },
+  note: v => { const st = stage(); editNote(st.notes, st.notes[v], () => { save(); show(); }); return false; },
+  addnote: () => { const st = stage(); st.notes ??= []; editNote(st.notes, null, () => { save(); show(); }); return false; },
+  readall: () => { Host.say(stage().notes.filter(n => !n.cp).map(n => toSpeech(n.text)).join('. ')).catch(e => toast(e.message)); return false; },
   run: v => { editRun(stage(), stage().runs.find(r => r.id === v)); return false; },
   demo: async () => { await addDemo(); show(); return false; },
   export: () => { const t = csv(rally()), n = safe(rally().name) + '.csv';
@@ -534,6 +644,7 @@ $('page').addEventListener('change', e => {
   }
   else if (id === 'ftppass') { if (value && Host.native) Host.secret('ftp', value).then(() => toast('Mot de passe enregistré'), x => toast(x.message)); return; }
   else if (id === 'ftpon') s.ftp.on = checked; else if (id === 'ftptls') s.ftp.tls = checked; else if (id === 'ftpport') s.ftp.port = parseInt(value) || 21;
+  else if (id === 'voice') s.voice = checked;
   else if (id === 'spon') s.sp.on = checked;
   else if (id.startsWith('ftp')) s.ftp[id.slice(3)] = value.trim(); else if (id.startsWith('sp')) s.sp[id.slice(2)] = value.trim();
   else return;

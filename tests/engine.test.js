@@ -1,5 +1,5 @@
 // node tests/engine.test.js
-const { Engine, Reco, Sim, dist, fmt, fmtDelta } = require('../MrallyeTimer/Resources/Raw/wwwroot/engine.js');
+const { Engine, Reco, Sim, analyse, roadFrom, fromSpeech, isCheckpoint, toSpeech, dist, fmt, fmtDelta } = require('../MrallyeTimer/Resources/Raw/wwwroot/engine.js');
 let bad = 0;
 const check = (n, ok, d = '') => { console.log(ok ? 'OK   ' : 'ECHEC', n, d); if (!ok) bad++; };
 const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -52,5 +52,21 @@ check('Distance', Math.abs(a.e.result.metres - 1200) < 60, a.e.result.metres + '
   let n = 0, err = null; const e = new Engine(() => n); e.prepare(st, 'gps', null, null, r.route); const c2 = new Sim(() => .2);
   for (let i = 1; i < 90 && err === null; i++) { const p = c2.step(1); n = i * 1000; e.fix({ t: n, ...p, acc: 4 }); if (c2.s > 680) err = e.here - r.notes[0].m - dist(p, noteTrue); }
   check('Reco : la note tombe au bon endroit pendant la course', Math.abs(err) < 15, Math.round(err) + ' m'); }
+{ const { route, notes } = Sim.book(), runs = [3, 8, 11].map(s => { const { e } = drive(st, s, null, null, s / 20); return { ms: e.result.ms, trace: e.trace }; });
+  const r = analyse(runs[1], runs[0], runs, route, notes), sum = x => x.reduce((a, b) => a + b, 0);
+  check('Analyse : la somme des secteurs fait le temps total', Math.abs(sum(r.a) - runs[1].ms) < 1 && r.a.length === 3, r.a.map(x => fmt(x, 1)).join(' '));
+  check('Analyse : temps idéal inférieur ou égal au meilleur', r.ideal <= Math.min(...runs.map(x => x.ms)) + 1, fmt(r.ideal));
+  // passage identique sauf 2 s perdues entre 500 et 600 m
+  let lost = 0; const slow = runs[0].trace.map(([t, a, b, v]) => { const m = dist(Sim.at(0), { lat: a, lon: b }); lost = m < 430 ? 0 : m > 520 ? 2000 : (m - 430) / 90 * 2000; return [t + lost, a, b, v]; });
+  const z = analyse({ ms: runs[0].ms + 2000, trace: slow }, runs[0], runs, route, []).zones.sort((a, b) => b.loss - a.loss);
+  check('Analyse : la zone où 2 s sont perdues est trouvée', z[0].m >= 400 && z[0].m <= 600 && z[0].loss + z[1].loss > 1700, `${z[0].m} m : ${fmtDelta(z[0].loss)} puis ${z[1].m} m : ${fmtDelta(z[1].loss)}`);
+  check('Analyse sans reco', analyse(runs[1], runs[0], runs, roadFrom(runs[0].trace))?.a.length === 4);
+  let now = 0; const cps = [], e = new Engine(() => now, { split: (c, ms) => cps.push(c.text + ' ' + fmt(ms, 1)) }), car = new Sim(rng(9)); e.prepare({ ...st, notes }, 'gps', null, null, route);
+  for (let i = 1; i < 90 && e.state !== 'arrive'; i++) { const p = car.step(1); now = i * 1000; e.fix({ t: now, ...p, acc: 4 }); }
+  check('Points de contrôle pris en course', cps.length === 2, cps.join(', ')); }
+{ const T = [['gauche quatre long', 'G4 long'], ['Droite 3 serre 150 mètres', 'D3 serre 150'], ['épingle gauche', 'épingle G'], ['droite deux plus sur bosse', 'D2+ sur bosse'], ['gauche 5 cent cinquante', 'G5 150'], ['deux cents', '200']];
+  check('Dictée en notes abrégées', T.every(([a, b]) => fromSpeech(a) === b), T.map(([a]) => fromSpeech(a)).join(' | '));
+  check('Dictée : checkpoint', isCheckpoint('Checkpoint') && isCheckpoint('point de contrôle 2') && !isCheckpoint('gauche 3'));
+  check('Lecture des notes', toSpeech('G4 long') === 'gauche quatre long' && toSpeech('D2+ sur bosse') === 'droite deux plus sur bosse', toSpeech('D3− serre 100')); }
 check('Formats', fmt(154812) === '2:34.812' && fmt(5999, 1) === '0:05.9' && fmtDelta(-3365) === '−3.4' && fmtDelta(65200) === '+1:05.2');
 console.log(bad ? `\n${bad} échec(s)` : '\nTous les tests passent.'); process.exit(bad ? 1 : 0);

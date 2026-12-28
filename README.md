@@ -31,6 +31,12 @@ Côté C# : `MainPage.cs` répond à l'interface, `Uploads.cs` envoie les fichie
 
 Le GPS d'un téléphone donne une position par seconde. L'instant de passage est interpolé : compte environ 0,2 à 0,3 s de marge. Ce chrono ne remplace pas le chronométrage officiel. Vérifie que le règlement de l'épreuve autorise un appareil de ce type à bord.
 
+## Notes et progression
+
+- Onglet *Notes* : liste, écoute, ajout, reco et suivi en roulant. En reco, **Dicter** transforme « gauche quatre long » en `G4 long`, **Checkpoint** pose un point intermédiaire.
+- Mode course : bouton **Voix** pour lire les notes en avance, écart annoncé à chaque checkpoint.
+- *Temps* > **Analyser et progresser** : virages où le temps se perd, courbes d'écart et de vitesse, secteurs, temps idéal.
+
 ## SharePoint
 
 Il faut une inscription d'application dans Microsoft Entra : *flux clients publics* autorisés, permission déléguée Microsoft Graph `Sites.ReadWrite.All`.

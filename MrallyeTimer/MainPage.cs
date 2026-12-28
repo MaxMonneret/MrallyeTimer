@@ -13,6 +13,8 @@ public class MainPage : ContentPage
     readonly string _dir = Path.Combine(FileSystem.AppDataDirectory, "mrt");
     SharePointUploader? _sharePoint;
     string _sharePointKey = "";
+    CancellationTokenSource? _voice;
+    Locale? _french;
 
     public MainPage()
     {
@@ -24,6 +26,7 @@ public class MainPage : ContentPage
         _web.RawMessageReceived += (_, e) => MainThread.BeginInvokeOnMainThread(async () => await OnMessage(e.Message));
         Device.Current.Fix += (t, lat, lon, v, acc) =>
             Send(new JsonObject { ["ev"] = "fix", ["t"] = t, ["lat"] = lat, ["lon"] = lon, ["v"] = v, ["acc"] = acc });
+        Device.Current.Speech += (kind, text) => Send(new JsonObject { ["ev"] = "speech", ["kind"] = kind, ["text"] = text });
         Device.Current.Button += () => Send(new JsonObject { ["ev"] = "button" });
     }
 
@@ -74,6 +77,18 @@ public class MainPage : ContentPage
                     throw new InvalidOperationException("gps-refuse");
                 if (!Device.Current.GpsEnabled) throw new InvalidOperationException("gps-eteint");
                 Device.Current.StartGps();
+                return null;
+            case "listen":
+                if (!m.GetProperty("on").GetBoolean()) { Device.Current.StopListening(); return null; }
+                if (await Permissions.RequestAsync<Permissions.Microphone>() != PermissionStatus.Granted)
+                    throw new InvalidOperationException("Micro non autorisé : Paramètres > Applications > MrallyeTimer > Autorisations");
+                Device.Current.Listen();
+                return null;
+            case "say":
+                _voice?.Cancel(); // la note suivante remplace celle en cours
+                _voice = new CancellationTokenSource();
+                _french ??= (await TextToSpeech.GetLocalesAsync()).FirstOrDefault(l => l.Language.StartsWith("fr", StringComparison.OrdinalIgnoreCase));
+                await TextToSpeech.SpeakAsync(m.GetProperty("text").GetString()!, new SpeechOptions { Locale = _french, Volume = 1f }, _voice.Token);
                 return null;
             case "gpssettings":
                 if (Device.Current.GpsEnabled) AppInfo.ShowSettingsUI(); // le GPS est allumé : c'est l'autorisation qui manque
