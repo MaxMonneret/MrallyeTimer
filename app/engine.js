@@ -71,6 +71,9 @@ const MRT = (() => {
     }
   }
 
+  /** CP1, CP2… dans l'ordre de la route ; les noms choisis à la main sont gardés. */
+  const numberCps = notes => notes.filter(n => n.cp).forEach((n, i) => { if (/^CP\d*$/.test(n.text)) n.text = `CP${i + 1}`; });
+
   /**
    * Reconnaissance. Nouvelle spéciale : enregistre la route au GPS, un point tous les 8 m.
    * Spéciale connue (route fournie) : suit la route pour vérifier ou compléter les notes.
@@ -93,7 +96,7 @@ const MRT = (() => {
       if (!this.known) { const [m, lat, lon] = this.route.at(-1), d = dist({ lat, lon }, this.last); if (d > 0.5) this.route.push([+(m + d).toFixed(1), +this.last.lat.toFixed(6), +this.last.lon.toFixed(6)]); }
       this.on = false;
     }
-    add(text, m = this.m) { this.notes.push({ m: Math.round(m), text }); this.notes.sort((a, b) => a.m - b.m); }
+    add(text, m = this.m, cp = false) { this.notes.push({ m: Math.round(m), text, ...(cp ? { cp } : {}) }); this.notes.sort((a, b) => a.m - b.m); numberCps(this.notes); }
   }
 
   class Engine {
@@ -141,7 +144,7 @@ const MRT = (() => {
       }
     }
     begin(t0, gps0, by, standing = false, from = this.last) {
-      Object.assign(this, { t0, gps0, by, standing, state: 'course', result: null, delta: null, max: 0, metres: 0, left: false, pos: null });
+      Object.assign(this, { t0, gps0, by, standing, state: 'course', result: null, delta: null, max: 0, metres: 0, left: false, pos: null, splits: [] });
       this.onRoute = this.route?.length > 1 ? new Tracker(this.route) : null;
       this.trace = from ? [[0, from.lat, from.lon, Math.round(from.v * 3.6)]] : [];
       this.tracker = this.refTrace?.length > 4 ? new Tracker(this.refTrace) : null;
@@ -155,7 +158,14 @@ const MRT = (() => {
       if (prev && f.v > 0.5) this.metres += dist(prev, f);   // à l'arrêt, le bruit GPS n'est pas de la distance
       this.max = Math.max(this.max, f.v * 3.6);
       this.trace.push([Math.round(t), +f.lat.toFixed(6), +f.lon.toFixed(6), Math.round(f.v * 3.6)]);
-      if (this.onRoute) { this.pos = this.onRoute.timeAt(f) ?? this.pos; this.posAt = this.clock(); }
+      if (this.onRoute) {
+        const before = this.pos, tBefore = this.posT;
+        this.pos = this.onRoute.timeAt(f) ?? this.pos; this.posAt = this.clock(); this.posT = t;
+        for (const c of this.stage.notes ?? []) if (c.cp && before !== null && before < c.m && this.pos >= c.m && !this.splits.some(s => s.m === c.m)) {
+          const ms = Math.round(tBefore + (c.m - before) / (this.pos - before) * (t - tBefore));
+          this.splits.push({ m: c.m, ms }); this.on.split?.(c, ms);
+        }
+      }
       const ref = this.tracker?.timeAt(f);
       if (ref != null) this.delta = t - ref;
     }
@@ -176,6 +186,65 @@ const MRT = (() => {
       this.on.finish?.(this.result, this.trace);
     }
   }
+
+  /** Trace vue le long de la route : temps et vitesse tous les « step » mètres. */
+  const STEP = 20;
+  function profile(trace, route, ms) {
+    const f = new Tracker(route), pts = [];
+    for (const [t, lat, lon, v] of trace) { const m = f.timeAt({ lat, lon }); if (m !== null && (!pts.length || m > pts.at(-1).m + 0.5)) pts.push({ m, t, v }); }
+    if (pts.length < 2) return null;
+    const len = route.at(-1)[0], z = pts.at(-1);
+    if (ms > z.t && len > z.m) pts.push({ m: len, t: ms, v: z.v });   // l'arrivée tombe entre deux positions GPS
+    const out = []; let i = 0;
+    for (let m = 0; m <= route.at(-1)[0]; m += STEP) {
+      while (i < pts.length - 2 && pts[i + 1].m < m) i++;
+      const a = pts[i], b = pts[i + 1], u = clamp((m - a.m) / (b.m - a.m), 0, 1);
+      out.push({ m, t: a.t + u * (b.t - a.t), v: a.v + u * (b.v - a.v) });
+    }
+    return out;
+  }
+  const atM = (p, m) => { const i = clamp(m / STEP, 0, p.length - 1), k = Math.min(Math.floor(i), p.length - 2); return p[k].t + (i - k) * (p[k + 1].t - p[k].t); };
+  /** Route déduite d'une trace, si la spéciale n'a pas été reconnue. */
+  const roadFrom = trace => { const r = []; let m = 0, p; for (const [, lat, lon] of trace) { const q = { lat, lon }; if (p) { const d = dist(p, q); if (d < 3) continue; m += d; } r.push([m, lat, lon]); p = q; } return r; };
+  /** Temps par secteur. Le premier et le dernier s'appuient sur le chrono officiel du passage. */
+  function sectors(p, ms, cuts) { const t = [0, ...cuts.map(m => atM(p, m)), ms]; return t.slice(1).map((x, i) => x - t[i]); }
+  /**
+   * Compare un passage à une référence. runs = [{ ms, trace }] sert au temps idéal (somme des meilleurs secteurs).
+   * Rend les profils, les secteurs et les endroits où le temps se perd ou se gagne.
+   */
+  function analyse(run, ref, all, route, notes = []) {
+    const len = route.at(-1)[0], A = profile(run.trace, route, run.ms), B = profile(ref.trace, route, ref.ms);
+    if (!A || !B) return null;
+    let cuts = notes.filter(n => n.cp && n.m > 30 && n.m < len - 30).map(n => n.m); const auto = !cuts.length;
+    if (auto) cuts = [1, 2, 3].map(k => len * k / 4);
+    const a = sectors(A, run.ms, cuts), b = sectors(B, ref.ms, cuts);
+    const every = all.map(r => { const p = profile(r.trace, route, r.ms); return p && sectors(p, r.ms, cuts); }).filter(Boolean);
+    const bestOf = a.map((_, i) => Math.min(...every.map(s => s[i])));
+    // Zones : d'une note à la suivante, sinon tous les 100 m
+    let marks = notes.filter(n => !n.cp).map(n => ({ m: n.m, text: n.text })); if (marks.length < 3) marks = [];
+    if (!marks.length) for (let m = 0; m < len - 40; m += 100) marks.push({ m, text: '' });
+    const zones = marks.map((n, i) => {
+      const end = marks[i + 1]?.m ?? len, inside = p => p.filter(x => x.m >= n.m && x.m <= end).map(x => x.v);
+      return { ...n, end, loss: (atM(A, end) - atM(A, n.m)) - (atM(B, end) - atM(B, n.m)), slow: Math.round(Math.min(...inside(A), 999)), refSlow: Math.round(Math.min(...inside(B), 999)) };
+    }).filter(z => z.end - z.m >= 20 && z.slow < 999);
+    return { A, B, len, auto, cuts, a, b, bestOf, ideal: bestOf.reduce((x, y) => x + y, 0), zones };
+  }
+
+  /* Notes : de la parole à l'écriture abrégée, et l'inverse */
+  const NUM = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6 };
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function fromSpeech(said) {
+    let w = said.toLowerCase().replace(/[.,;:!?]/g, ' ').replace(/(\d)\s*m(ètres?)?\b/g, '$1').split(/\s+/).filter(Boolean);
+    let s = w.map(x => NUM[x] ?? x).join(' ');
+    s = s.replace(/\bgauches?\b/g, 'G').replace(/\b(droites?|droits?)\b/g, 'D').replace(/\bplus\b/g, '+').replace(/\bmoins\b/g, '−')
+      .replace(/([GD]) ([1-6])(?!\d)/g, '$1$2').replace(/([GD][1-6]) ([+−])/g, '$1$2')
+      .replace(/\bcent cinquante\b/g, '150').replace(/(^|\s)(\d) cents?\b/g, (_, a, n) => a + n * 100).replace(/\bcents?\b/g, '100')
+      .replace(/\bcinquante\b/g, '50').replace(/\btrente\b/g, '30').replace(/\bsoixante[ -]dix\b/g, '70');
+    return s.trim();
+  }
+  const isCheckpoint = said => /^(check ?point|point de controle|intermediaire)\b/.test(plain(said.toLowerCase().trim()));
+  const SAY = ['', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six'];
+  const toSpeech = t => t.replace(/([GD])([1-6])/g, (_, c, n) => `${c === 'G' ? 'gauche' : 'droite'} ${SAY[n]}`).replace(/\bG\b/g, 'gauche').replace(/\bD\b/g, 'droite').replace(/\+/g, ' plus').replace(/−/g, ' moins').replace(/\s+/g, ' ').trim();
 
   /** Voiture virtuelle : 4 s d'arrêt sur la ligne, puis 1,2 km de route sinueuse. */
   class Sim {
@@ -201,7 +270,7 @@ const MRT = (() => {
   }
 
   /** Route et notes de la spéciale démo, tirées du dessin de la route. */
-  Sim.book = () => {
+  Sim.book = () => {   // avec deux points de contrôle
     const route = [], notes = []; let m = 0, last = Sim.at(0), dir = 0, peak = 0, from = 0;
     const head = s => { const [x, y] = local(Sim.at(s + 4), Sim.at(s - 4)); return Math.atan2(x, y); };
     for (let s = 0; s <= Sim.LENGTH; s += 8) {
@@ -210,6 +279,7 @@ const MRT = (() => {
       if (d !== dir) { if (dir) notes.push({ m: Math.round(from), text: `${dir > 0 ? 'D' : 'G'}${peak > .0085 ? 3 : peak > .0065 ? 4 : 5}${m - from > 130 ? ' long' : ''}` }); dir = d; peak = 0; from = m; }
       peak = Math.max(peak, Math.abs(bend));
     }
+    notes.push({ m: 400, text: 'CP1', cp: true }, { m: 800, text: 'CP2', cp: true }); notes.sort((a, b) => a.m - b.m);
     return { route, notes };
   };
 
@@ -222,6 +292,6 @@ const MRT = (() => {
     const k = 10 ** digits, n = Math.round(Math.abs(ms) / 1000 * k), sec = n / k;
     return (n === 0 ? '±' : ms < 0 ? '−' : '+') + (sec < 60 ? sec.toFixed(digits) : `${Math.floor(sec / 60)}:${(sec % 60).toFixed(digits).padStart(3 + digits, '0')}`);
   };
-  return { Engine, Reco, Sim, dist, fmt, fmtDelta };
+  return { Engine, Reco, Sim, analyse, roadFrom, fromSpeech, isCheckpoint, toSpeech, dist, fmt, fmtDelta };
 })();
 if (typeof module !== 'undefined') module.exports = MRT;
