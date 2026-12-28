@@ -22,12 +22,14 @@ for t in re.findall(r'<node [^>]*>', open('captures/ecran.xml', encoding='utf8')
 PY
 )
     if [ -n "$xy" ]; then echo "Touche « $1 » : $xy"; adb shell input tap $xy; return 0; fi
+    grep -q "responding" captures/ecran.xml && adb shell input keyevent BACK
     sleep 5
   done
   echo "Introuvable : « $1 »"; return 1
 }
 echec() { photo echec; adb logcat -d > captures/journal.txt; echo "ECHEC : $1"; grep -A30 -E "FATAL" captures/journal.txt | head -50; exit 1; }
 
+adb shell settings put global hide_error_dialogs 1
 adb install MrallyeTimer.apk || echec installation
 ouvre; photo 1-accueil
 

@@ -15,7 +15,7 @@ jobs:
       - run: dotnet publish MrallyeTimer/MrallyeTimer.csproj -c Release -p:ApplicationVersion=$((100 + ${{ github.run_number }})) -o out
       - run: mkdir apk && cp out/*-Signed.apk apk/MrallyeTimer.apk
       # Même appli avec un vieux numéro, pour essayer une vraie mise à jour.
-      - run: dotnet publish MrallyeTimer/MrallyeTimer.csproj -c Release -p:ApplicationVersion=50 -o vieux && cp vieux/*-Signed.apk apk/ancienne.apk
+      - run: rm -rf MrallyeTimer/obj MrallyeTimer/bin && dotnet publish MrallyeTimer/MrallyeTimer.csproj -c Release -p:ApplicationVersion=50 -o vieux && cp vieux/*-Signed.apk apk/ancienne.apk
       - uses: actions/upload-artifact@v4
         with: { name: MrallyeTimer-apk, path: apk }
 
