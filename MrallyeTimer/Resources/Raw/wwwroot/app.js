@@ -122,6 +122,7 @@ const pages = {
   reglages() {
     const { ftp, sp, pilots } = S();
     return `<h1>Réglages</h1><h2>Équipage</h2>${field('p0', 'Pilote', pilots[0])}${field('p1', 'Copilote', pilots[1])}
+      ${Host.native ? `<h2>Version 2.${build}</h2><button style="width:100%" data-act="checkupdate">Rechercher une mise à jour</button>` : ''}
       <h2>Bouton Bluetooth</h2><p>Associe une télécommande photo Bluetooth dans les réglages du téléphone. En mode course, son bouton lance et arrête le chrono, comme les touches volume.</p>
       ${Host.native ? '' : '<div class="note">Version web : l\'envoi vers un serveur et les touches volume ne fonctionnent que dans l\'appli Android.</div>'}
       <h2>Serveur FTP</h2>${toggle('ftpon', 'Envoyer chaque passage', ftp.on)}
@@ -450,6 +451,25 @@ async function testUpload(target, name) {
   catch (e) { dialog(`<h1>${name} : échec</h1><p>${esc(e.message)}</p>`, [{ t: 'Fermer' }]); }
 }
 
+/* ───────── Mises à jour ───────── */
+let build = '';
+/** À l'ouverture, en silence s'il n'y a rien ou pas de réseau. Jamais pendant une course ou une reco. */
+async function checkUpdate(manual = false) {
+  if (!Host.native) return;
+  let v;
+  try { v = await Host.checkUpdate(); } catch { if (manual) toast('Vérification impossible, regarde ta connexion'); return; }
+  if (!v) { if (manual) toast('Tu as la dernière version'); return; }
+  if (engine || reco || $('dlg').open) return;
+  dialog(`<h1>Version ${esc(v)} disponible</h1><p>Tes rallyes, tes notes et tes temps sont conservés. Le téléchargement fait environ 30 Mo.</p>`, [
+    { t: 'Plus tard' }, { t: 'Mettre à jour', cls: 'red', f: () => {
+      dialog('<h1>Téléchargement</h1><p id="dlinfo">0 %</p>', [{ t: 'Masquer' }]);
+      Host.update(v).then(() => { if ($('dlinfo')) $('dlinfo').textContent = 'Confirme l\'installation. La première fois, Android demande d\'autoriser MrallyeTimer à installer des applis.'; },
+        e => dialog(`<h1>Mise à jour impossible</h1><p>${esc(e.message)}</p>`, [{ t: 'Fermer' }]));
+      return false;
+    } }]);
+}
+Host.on.progress = m => { if ($('dlinfo')) $('dlinfo').textContent = `${m.percent} %`; };
+
 /* ───────── Actions ───────── */
 const findStage = id => db.rallies.flatMap(r => r.stages.map(s => [r, s])).find(([, s]) => s.id === id);
 const actions = {
@@ -457,6 +477,7 @@ const actions = {
   goto: v => { tab = v; }, race: () => { Host.beep(1).catch(() => {}); race(); return false; },
   rally: v => { editRally(db.rallies.find(r => r.id === v)); return false; }, newrally: () => { editRally(); return false; },
   stage: v => { editStage(...findStage(v)); return false; }, newstage: v => { editStage(db.rallies.find(r => r.id === v)); return false; },
+  checkupdate: () => { checkUpdate(true); return false; },
   recostart: () => { recoStart(); return false; },
   reco: v => { startReco(db.rallies.find(r => r.id === v)); return false; },
   run: v => { editRun(stage(), stage().runs.find(r => r.id === v)); return false; },
@@ -500,5 +521,5 @@ document.addEventListener('keydown', e => {   // bouton Bluetooth vu comme un cl
   if (engine && !$('dlg').open && !e.repeat && ['Enter', ' ', 'AudioVolumeUp', 'AudioVolumeDown'].includes(e.key)) { e.preventDefault(); press(); }
 });
 new ResizeObserver(() => { if ($('chart')) drawChart(); }).observe($('page'));
-load().then(() => { show(); resumeReco(); setInterval(sync, 60000); sync(); });
+load().then(async () => { show(); if (Host.native) build = +await Host.version() - 100; await resumeReco(); checkUpdate(); setInterval(sync, 60000); sync(); });
 }

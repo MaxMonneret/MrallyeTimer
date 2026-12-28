@@ -85,6 +85,13 @@ public class MainPage : ContentPage
             case "secret":
                 await SecureStorage.SetAsync(m.GetProperty("key").GetString()!, m.GetProperty("value").GetString()!);
                 return null;
+            case "version":
+                return AppInfo.BuildString;
+            case "checkupdate":
+                return await Updater.CheckAsync();
+            case "update":
+                await Updater.InstallAsync(m.GetProperty("version").GetString()!, p => Send(new JsonObject { ["ev"] = "progress", ["percent"] = p }));
+                return null;
             case "share":
                 var path = Path.Combine(FileSystem.CacheDirectory, Path.GetFileName(m.GetProperty("name").GetString()!));
                 await File.WriteAllTextAsync(path, m.GetProperty("text").GetString());
