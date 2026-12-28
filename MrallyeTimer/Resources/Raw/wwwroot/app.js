@@ -83,11 +83,11 @@ const runItems = (runs, ref) => runs.map(r => `<li><button data-act="run" data-v
 const pages = {
   course() {
     const st = stage();
-    if (!st) return `<h1>MrallyeTimer</h1><p>Aucune spéciale pour l'instant.</p><button class="red big" data-act="goto" data-v="rallyes">Créer une spéciale</button>`;
+    if (!st) return `<h1>MrallyeTimer</h1><p>Aucune spéciale pour l'instant.</p><button class="red big" data-act="recostart">Reco et prise de notes</button><div class="acts"><button data-act="goto" data-v="rallyes">Créer une spéciale à la main</button></div>`;
     const ref = reference(st), mode = S().mode;
     const hint = {
       bouton: 'Départ et arrivée au bouton : écran, bouton Bluetooth ou touche volume.',
-      gps: st.start ? (st.finish ? 'Le chrono part et s\'arrête tout seul aux points GPS.' : 'Départ automatique au GPS, arrivée au bouton : le point d\'arrivée n\'est pas encore placé.')
+      gps: st.start ? (st.finish ? 'Le chrono part et s\'arrête tout seul aux points GPS. Le bouton reste utilisable à tout moment.' : 'Départ automatique au GPS, arrivée au bouton : le point d\'arrivée n\'est pas encore placé.')
         : 'Il manque le point de départ : place-le dans Rallyes, ou utilise le bouton.',
       timer: (S().countdown ? `Compte à rebours de ${S().countdown} s` : 'Départ à la prochaine minute pleine') + ', arrivée ' + (st.finish ? 'au GPS.' : 'au bouton.')
     }[mode];
@@ -99,7 +99,8 @@ const pages = {
       <h2>Au volant</h2>${seg('pilot', S().pilots.map(p => [p, p]), S().pilot)}
       <h2>Comparer avec</h2>${seg('ref', [['moi', 'Mon meilleur'], ['equipage', 'Équipage'], ['dernier', 'Dernier']], S().ref)}
       <button class="red big" data-act="race">Mode course</button>
-      ${st.demo ? '<p>Spéciale démo : une voiture virtuelle roule à ta place, départ 4 s après l\'ouverture.</p>' : ''}`;
+      <button style="width:100%;margin-top:10px;height:60px;font-size:22px" data-act="recostart">Reco et prise de notes</button>
+      ${st.demo ? '<p>Ceci est une démo avec une voiture virtuelle : ton GPS n\'est pas utilisé. Pour rouler en vrai, fais une reco.</p>' : ''}`;
   },
   temps() {
     const st = stage();
@@ -309,6 +310,18 @@ let reco = null;
 const KEYS = [['G', 'g h'], ['D', 'd h'], ...'123456'.split('').map(n => [n, '']), ...['épingle', 'équerre', 'long', 'serre', 'ouvre', 'corde', 'pas corde', 'sur', 'dans', 'bosse', 'freine', 'danger'].map(t => [t, 'w']), ...['+', '−', '50', '100', '150', '200'].map(t => [t, ''])];
 $('rkeys').innerHTML = KEYS.map(([t, c]) => `<button class="${c}" data-k="${t}">${t}</button>`).join('');
 
+/** Reco réelle : toujours dans un vrai rallye, jamais dans la démo. */
+function recoStart() {
+  const real = db.rallies.filter(r => !r.demo).sort((a, b) => a.date < b.date ? 1 : -1);
+  dialog(`<h1>Reco d'une spéciale</h1><p>Arrête-toi sur la ligne de départ. L'appli enregistre la route avec le GPS du téléphone.</p>
+    ${real.length ? `<label>Rallye<select id="recrally">${real.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}<option value="">Nouveau rallye</option></select></label>` : ''}
+    <div id="recnew" ${real.length ? 'hidden' : ''}>${field('recrname', 'Nom du nouveau rallye', 'Mon rallye')}</div>`, [{ t: 'Annuler' }, { t: 'Commencer', cls: 'red', f: () => {
+      let r = real.find(x => x.id === $('recrally')?.value);
+      if (!r) { const name = $('recrname').value.trim(); if (!name) { toast('Donne un nom au rallye'); return false; } r = { id: uid(), name, date: today(), stages: [] }; db.rallies.push(r); save(); }
+      setTimeout(() => startReco(r)); } }]);
+  if ($('recrally')) $('recrally').onchange = e => { $('recnew').hidden = !!e.target.value; };
+}
+
 async function startReco(r, st = null, draft = null) {
   const road = st ? await route(st) : null;
   reco = new Reco(road, st?.notes ?? []);
@@ -444,6 +457,7 @@ const actions = {
   goto: v => { tab = v; }, race: () => { Host.beep(1).catch(() => {}); race(); return false; },
   rally: v => { editRally(db.rallies.find(r => r.id === v)); return false; }, newrally: () => { editRally(); return false; },
   stage: v => { editStage(...findStage(v)); return false; }, newstage: v => { editStage(db.rallies.find(r => r.id === v)); return false; },
+  recostart: () => { recoStart(); return false; },
   reco: v => { startReco(db.rallies.find(r => r.id === v)); return false; },
   run: v => { editRun(stage(), stage().runs.find(r => r.id === v)); return false; },
   demo: async () => { await addDemo(); show(); return false; },
