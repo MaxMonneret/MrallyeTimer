@@ -36,7 +36,7 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          target: default
           profile: pixel_6
           script: bash tests/emulateur.sh
       - uses: actions/upload-artifact@v4
