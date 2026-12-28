@@ -39,7 +39,13 @@ sleep 3; photo gps-1-demande
 touche "While using the app|Lorsque vous utilisez.*" || echec "Android n'a pas demandé l'autorisation GPS"
 for n in $(seq 1 12); do adb emu geo fix 4.62 45.7$n >/dev/null; sleep 1; done
 adb emu geo fix 4.62 45.76; sleep 1; adb emu geo fix 4.62 45.7601; photo gps-2-actif
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -o 'GPS actif[^"]*' || echec "aucune position GPS reçue"
+python3 - <<'PY' || echec "aucune position GPS reçue"
+from PIL import Image
+im = Image.open('captures/gps-2-actif.png').convert('RGB')
+vert = sum(1 for p in im.getdata() if abs(p[0]-18) < 8 and abs(p[1]-122) < 8 and abs(p[2]-51) < 8)
+print('GPS actif, bandeau vert :', vert, 'pixels'); raise SystemExit(0 if vert > 20000 else 1)
+PY
+adb shell input tap 542 898; sleep 2   # éteint le GPS : l'écran ne change plus, on peut le relire
 
 adb shell input swipe 500 1700 500 500 300; sleep 2
 touche "Mode course" || echec "mode course"

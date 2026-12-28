@@ -295,10 +295,10 @@ function stopGps() { if (gpsKeep && !engine && !reco) return; Host.gps(false).ca
 function gpsBar() {
   const b = $('gpsbar'); if (!b) return;
   const live = gpsKeep && lastFix && Date.now() - lastFix.seen < 4000;
-  b.className = live ? 'ok' : '';
-  b.innerHTML = !gpsKeep ? '<strong>GPS éteint</strong><em>Activer</em>'
+  const html = !gpsKeep ? '<strong>GPS éteint</strong><em>Activer</em>'
     : live ? `<strong>GPS actif, ±${Math.round(lastFix.acc)} m</strong><em>${Math.round(lastFix.v * 3.6)} km/h</em>`
     : `<strong>${lastFix ? 'Signal GPS perdu' : esc(gpsText)}</strong><em>Éteindre</em>`;
+  if (b.dataset.h !== html) { b.innerHTML = b.dataset.h = html; b.className = live ? 'ok' : ''; }
 }
 setInterval(gpsBar, 1000);
 // Au retour des réglages Android, on réessaie tout seul.
