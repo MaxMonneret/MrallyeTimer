@@ -36,6 +36,9 @@ public class MainPage : ContentPage
         Dispatcher.Dispatch(() => _web.SendRawMessage(text));
     }
 
+    /// <summary>L'appli revient de l'arrière-plan : l'interface en profite pour chercher une mise à jour.</summary>
+    public void OnResumed() => Send(new JsonObject { ["ev"] = "resume" });
+
     protected override bool OnBackButtonPressed()
     {
         Send(new JsonObject { ["ev"] = "back" });

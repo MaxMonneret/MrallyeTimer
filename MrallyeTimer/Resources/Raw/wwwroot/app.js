@@ -582,13 +582,14 @@ async function testUpload(target, name) {
 }
 
 /* ───────── Mises à jour ───────── */
-let build = '';
-/** À l'ouverture, en silence s'il n'y a rien ou pas de réseau. Jamais pendant une course ou une reco. */
+let build = '', checkedAt = -1e9;
+/** À l'ouverture et au retour dans l'appli. Jamais pendant une course ou une reco. */
 async function checkUpdate(manual = false) {
   if (!Host.native) return;
   let v;
   try { v = await Host.checkUpdate(); } catch { if (manual) toast('Vérification impossible, regarde ta connexion'); return; }
-  if (!v) { if (manual) toast('Tu as la dernière version'); return; }
+  const first = checkedAt < 0; checkedAt = performance.now();
+  if (!v) { if ((manual || first) && !engine && !reco) toast(`Version 2.${build}, à jour`); return; }
   if (engine || reco || $('dlg').open) return;
   dialog(`<h1>Version ${esc(v)} disponible</h1><p>Tes rallyes, tes notes et tes temps sont conservés. Le téléchargement fait environ 30 Mo.</p>`, [
     { t: 'Plus tard' }, { t: 'Mettre à jour', cls: 'red', f: () => {
@@ -598,6 +599,7 @@ async function checkUpdate(manual = false) {
       return false;
     } }]);
 }
+Host.on.resume = () => { if (performance.now() - checkedAt > 120000) checkUpdate(); };
 Host.on.progress = m => { if ($('dlinfo')) $('dlinfo').textContent = `${m.percent} %`; };
 
 /* ───────── Actions ───────── */

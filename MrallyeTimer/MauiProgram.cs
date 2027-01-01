@@ -10,5 +10,11 @@ public static class MauiProgram
 
 public class App : Application
 {
-    protected override Window CreateWindow(IActivationState? activationState) => new(new MainPage());
+    protected override Window CreateWindow(IActivationState? activationState)
+    {
+        var page = new MainPage();
+        var window = new Window(page);
+        window.Resumed += (_, _) => page.OnResumed();
+        return window;
+    }
 }
